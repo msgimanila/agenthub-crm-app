@@ -1,4 +1,4 @@
-import type { ToolDef } from "@yourorg/agenthub-bridge";
+import type { ToolDef } from "@/lib/agenthub-bridge/src/index";
 
 // The CRM's tools for Agent Hub. Each person sees only their own contacts: every read filters on
 // ctx.owner, and every add stores it. Without an owner (a shared key), the tools refuse and touch nothing.
