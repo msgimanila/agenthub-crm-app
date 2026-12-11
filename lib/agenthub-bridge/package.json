@@ -1,0 +1,13 @@
+{
+  "name": "@yourorg/agenthub-bridge",
+  "version": "0.1.0",
+  "description": "Lets a Next.js + Supabase app offer its tools to Agent Hub over MCP, through one bearer key per app.",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/bridge.test.ts"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
