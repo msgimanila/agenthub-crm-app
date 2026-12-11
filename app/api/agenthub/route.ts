@@ -1,4 +1,5 @@
-import { createAgentHubHandler } from "@yourorg/agenthub-bridge";
+ 
+import { createAgentHubHandler } from "@/lib/agenthub-bridge/src/index";
 import { getDb } from "@/lib/db";
 import { ownerForKey } from "@/lib/keys";
 import { crmTools, type Db } from "@/agenthub-tools";
