@@ -13,7 +13,7 @@ export async function supabaseSession() {
   return createServerClient(url, anon, {
     cookies: {
       getAll: () => store.getAll(),
-      setAll: (list) => {
+      setAll: (list: { name: string; value: string; options?: Parameters<typeof store.set>[2] }[]) => {
         // Cookies can't be set while a server component renders. The next request refreshes them.
         try {
           for (const { name, value, options } of list) store.set(name, value, options);
