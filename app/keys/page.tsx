@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { currentUser } from "@/lib/auth";
@@ -25,7 +26,7 @@ export default async function KeysPage() {
           <button type="submit" className="secondary">Sign out</button>
         </form>
       </header>
-      <p>Signed in as {user.email}.</p>
+      <p>Signed in as {user.email}. <Link href="/dashboard">Back to dashboard</Link></p>
 
       <h2>Connect to Agent Hub</h2>
       <ol>

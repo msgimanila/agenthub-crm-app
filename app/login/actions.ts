@@ -28,7 +28,7 @@ export async function authenticate(formData: FormData) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) back("That email and password do not match.", "error");
   }
-  redirect("/keys");
+  redirect("/dashboard");
 }
 
 export async function signOut() {
