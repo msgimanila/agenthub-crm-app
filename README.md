@@ -1,4 +1,4 @@
-# CRM (Next.js + Supabase, connected to Agent Hub)
+# Lead Bank (Next.js + Supabase, connected to Agent Hub)
 
 A small contacts app. People sign up and sign in here, then make a key on the **Your CRM** page. They paste that key into Agent Hub, and the agent can list, find and add only their own contacts, in plain language.
 
@@ -35,6 +35,7 @@ Their owner id is their Supabase user id. Their contacts and keys belong to that
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY` (server only)
    - `SUPABASE_ANON_KEY` (the public anon key, used for sign-in)
+   - `AGENT_IMPORT_MAX_ROWS` (optional, set by the admin): the most contacts the agent may add in one request. Default 25, largest allowed 500.
 4. **Install and test.**
    ```
    npm install

@@ -21,7 +21,7 @@ export default async function KeysPage() {
   return (
     <main className="page">
       <header className="row between">
-        <h1>Your CRM</h1>
+        <h1>Your Lead Bank keys</h1>
         <form action={signOut}>
           <button type="submit" className="secondary">Sign out</button>
         </form>

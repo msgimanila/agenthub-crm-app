@@ -1,5 +1,5 @@
 {
-  "name": "crm-agenthub",
+  "name": "lead-bank",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test tests/tools.test.ts"
+    "test": "node --experimental-strip-types --test tests/tools.test.ts tests/csv.test.ts tests/contacts.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",

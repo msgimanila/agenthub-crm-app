@@ -1,15 +1,17 @@
-import { AlertCircle, CheckCircle2, KeyRound, LogIn, Lock, Mail, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, LogIn, Lock, Mail, UserPlus } from "lucide-react";
 import { authenticate } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-type Search = Promise<{ error?: string; info?: string; email?: string }>;
+type Search = Promise<{ error?: string; info?: string; email?: string; mode?: string }>;
 
 const input =
   "w-full rounded-lg border bg-zinc-900 py-2.5 pl-10 pr-3 text-zinc-100 placeholder-zinc-500 outline-none transition focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus:ring-red-500 border-zinc-700";
 
 export default async function LoginPage({ searchParams }: { searchParams: Search }) {
-  const { error, info, email } = await searchParams;
+  const { error, info, email, mode } = await searchParams;
+  const signingUp = mode === "signup";
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-zinc-950 to-zinc-900 px-4 py-12">
       <div className="w-full max-w-sm">
@@ -17,9 +19,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600/20 ring-1 ring-indigo-500/40">
             <KeyRound className="h-6 w-6 text-indigo-400" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">CRM sign in</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {signingUp ? "Create your Lead Bank account" : "Sign in to Lead Bank"}
+          </h1>
           <p className="mt-2 text-sm text-zinc-400">
-            Sign in to see your contacts and make the key that connects them to Agent Hub.
+            {signingUp
+              ? "Create an account to start collecting and managing your leads."
+              : "Sign in to view and manage your leads."}
           </p>
         </div>
 
@@ -66,7 +72,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
                   id="password"
                   name="password"
                   type="password"
-                  autoComplete="current-password"
+                  autoComplete={signingUp ? "new-password" : "current-password"}
                   minLength={8}
                   required
                   aria-invalid={error ? true : undefined}
@@ -98,6 +104,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
             </div>
           </form>
         </div>
+
+        <Link href="/" className="mt-6 flex items-center justify-center gap-2 text-sm text-zinc-500 hover:text-zinc-300">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to home
+        </Link>
       </div>
     </main>
   );

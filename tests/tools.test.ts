@@ -41,6 +41,15 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
         then: (res: any, rej: any) => Promise.resolve(run()).then(res, rej),
       };
       function run() {
+        if (st.insert && Array.isArray(st.insert)) {
+          const added = st.insert.map((v: Row) => {
+            n += 1;
+            const row = { id: `id${n}`, created_at: `2026-12-${String(n).padStart(2, "0")}`, ...v };
+            rows.push(row);
+            return row;
+          });
+          return { data: added, error: null };
+        }
         if (st.insert) {
           n += 1;
           const row = { id: `id${n}`, created_at: `2026-12-${String(n).padStart(2, "0")}`, ...st.insert };
@@ -68,9 +77,15 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
 const tool = (name: string) => crmTools.find((t) => t.name === name)!;
 const ctx = (db: Db, owner: string | null = "owner-a") => ({ app: "crm", db, owner });
 
-test("the three tools exist, and only add_contact is a write", () => {
-  assert.deepEqual(crmTools.map((t) => t.name), ["list_contacts", "find_contact", "add_contact"]);
+test("the four tools exist, and only the adding tools are writes", () => {
+  assert.deepEqual(crmTools.map((t) => t.name), [
+    "list_contacts", "find_contact", "add_contact", "import_contacts", "list_categories", "set_category", "tag_contacts",
+  ]);
   assert.equal(tool("add_contact").write, true);
+  assert.equal(tool("import_contacts").write, true);
+  assert.equal(tool("set_category").write, true);
+  assert.equal(tool("tag_contacts").write, true);
+  assert.notEqual(tool("list_categories").write, true);
   assert.notEqual(tool("list_contacts").write, true);
   assert.notEqual(tool("find_contact").write, true);
 });
@@ -207,4 +222,116 @@ test("a person can revoke only their own key", async () => {
   assert.deepEqual(await ownerForKey(db, a.key), { owner: "owner-a" }, "the key still works");
   assert.equal(await revokeKey(db, a.id, "owner-a"), true, "the owner can revoke it");
   assert.equal(await ownerForKey(db, a.key), null);
+});
+
+test("import_contacts saves valid contacts for the owner and reports the rest", async () => {
+  const { db, tables } = fakeDb();
+  const r = (await tool("import_contacts").run(
+    { contacts: [{ name: "Ana Lee", email: "ana@example.com", tags: ["VIP", "client"] }, { name: "Bob", email: "nope" }, { name: "Cy" }] },
+    ctx(db),
+  )) as { imported: number; skipped: { item: number }[] };
+  assert.equal(r.imported, 2);
+  assert.equal(r.skipped.length, 1);
+  assert.equal(r.skipped[0].item, 2);
+  assert.equal(tables.contacts.length, 2);
+  assert.ok(tables.contacts.every((c) => c.owner_id === "owner-a"));
+  assert.deepEqual(tables.contacts[0].tags, ["vip", "client"]);
+});
+
+test("import_contacts refuses a list longer than the admin's limit and saves nothing", async () => {
+  const { db, tables } = fakeDb();
+  const before = process.env.AGENT_IMPORT_MAX_ROWS;
+  process.env.AGENT_IMPORT_MAX_ROWS = "2";
+  try {
+    const r = (await tool("import_contacts").run(
+      { contacts: [{ name: "A" }, { name: "B" }, { name: "C" }] },
+      ctx(db),
+    )) as { message: string };
+    assert.match(r.message, /limited to 2 contacts/);
+    assert.equal(tables.contacts?.length ?? 0, 0);
+  } finally {
+    if (before === undefined) delete process.env.AGENT_IMPORT_MAX_ROWS;
+    else process.env.AGENT_IMPORT_MAX_ROWS = before;
+  }
+});
+
+test("import_contacts with no owner, or an empty list, saves nothing", async () => {
+  const { db, tables } = fakeDb();
+  const none = (await tool("import_contacts").run({ contacts: [{ name: "A" }] }, ctx(db, null))) as { message: string };
+  assert.match(none.message, /not linked to a person/);
+  const empty = (await tool("import_contacts").run({ contacts: [] }, ctx(db))) as { message: string };
+  assert.match(empty.message, /Give a list/);
+  assert.equal(tables.contacts?.length ?? 0, 0);
+});
+
+test("import_contacts reports counts and warnings for missing or repeated details", async () => {
+  const { db } = fakeDb();
+  const r = (await tool("import_contacts").run(
+    { contacts: [{ name: "Ana", email: "ana@example.com", phone: "5551234" }, { name: "Bob" }, { name: "Cy", email: "ana@example.com" }] },
+    ctx(db),
+  )) as { imported: number; summary: { received: number; without_email: number; without_phone: number }; warnings: { item: number }[] };
+  assert.equal(r.imported, 3);
+  assert.deepEqual(r.summary, { received: 3, without_email: 1, without_phone: 2 });
+  assert.ok(r.warnings.some((w) => w.item === 2));
+  assert.ok(r.warnings.some((w) => w.item === 3));
+});
+
+const CAT_A = "11111111-1111-4111-8111-111111111111";
+const CAT_B = "22222222-2222-4222-8222-222222222222";
+
+test("set_category changes only the owner's contacts and reports ids it could not find", async () => {
+  const { db, tables } = fakeDb({
+    contacts: [
+      { id: CAT_A, owner_id: "owner-a", name: "Ana", category: null, tags: [] },
+      { id: CAT_B, owner_id: "owner-b", name: "Bob", category: null, tags: [] },
+    ],
+  });
+  const r = (await tool("set_category").run({ contact_ids: [CAT_A, CAT_B], category: "Customer" }, ctx(db))) as {
+    category: string; updated: number; not_found: string[];
+  };
+  assert.equal(r.category, "customer");
+  assert.equal(r.updated, 1);
+  assert.deepEqual(r.not_found, [CAT_B]);
+  assert.equal(tables.contacts[0].category, "customer");
+  assert.equal(tables.contacts[1].category, null);
+});
+
+test("set_category with an empty category removes it", async () => {
+  const { db, tables } = fakeDb({ contacts: [{ id: CAT_A, owner_id: "owner-a", name: "Ana", category: "lead", tags: [] }] });
+  await tool("set_category").run({ contact_ids: [CAT_A], category: "" }, ctx(db));
+  assert.equal(tables.contacts[0].category, null);
+});
+
+test("tag_contacts adds and removes tags for the owner's contacts", async () => {
+  const { db, tables } = fakeDb({
+    contacts: [{ id: CAT_A, owner_id: "owner-a", name: "Ana", tags: ["vip", "old"] }],
+  });
+  const r = (await tool("tag_contacts").run(
+    { contact_ids: [CAT_A], add: ["Client"], remove: ["old"] },
+    ctx(db),
+  )) as { updated: number };
+  assert.equal(r.updated, 1);
+  assert.deepEqual(tables.contacts[0].tags, ["vip", "client"]);
+});
+
+test("list_categories counts contacts per category and list_contacts can filter by it", async () => {
+  const { db } = fakeDb({
+    contacts: [
+      { id: "c1", owner_id: "owner-a", name: "Ana", category: "customer", tags: [] },
+      { id: "c2", owner_id: "owner-a", name: "Bob", category: "customer", tags: [] },
+      { id: "c3", owner_id: "owner-a", name: "Cy", category: "lead", tags: [] },
+      { id: "c4", owner_id: "owner-b", name: "Di", category: "customer", tags: [] },
+    ],
+  });
+  const cats = (await tool("list_categories").run({}, ctx(db))) as { categories: { name: string; count: number }[] };
+  assert.deepEqual(cats.categories, [{ name: "customer", count: 2 }, { name: "lead", count: 1 }]);
+  const filtered = (await tool("list_contacts").run({ category: "lead" }, ctx(db))) as { name: string }[];
+  assert.deepEqual(filtered.map((c) => c.name), ["Cy"]);
+});
+
+test("category and tag tools refuse with no owner and change nothing", async () => {
+  const { db, tables } = fakeDb({ contacts: [{ id: CAT_A, owner_id: "owner-a", name: "Ana", category: null, tags: [] }] });
+  const r = (await tool("set_category").run({ contact_ids: [CAT_A], category: "x" }, ctx(db, null))) as { message: string };
+  assert.match(r.message, /not linked to a person/);
+  assert.equal(tables.contacts[0].category, null);
 });
