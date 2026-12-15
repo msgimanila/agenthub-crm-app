@@ -15,8 +15,8 @@ import {
 } from "@/lib/contacts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Server actions accept request bodies up to 1 MB by default, and the form adds some overhead, so stay under that.
-const MAX_IMPORT_BYTES = 900_000;
+// Matches bodySizeLimit in next.config.ts.
+const MAX_IMPORT_BYTES = 4_000_000;
 
 /** Sends the person back to the dashboard with a message. It throws to redirect, so never call it inside a try block. */
 function back(params: Record<string, string>): never {
@@ -72,7 +72,7 @@ export async function importContactsAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) back({ error: "Choose a CSV file to import." });
-  if (file.size > MAX_IMPORT_BYTES) back({ error: "That file is larger than 900 KB. Split it and import the parts." });
+  if (file.size > MAX_IMPORT_BYTES) back({ error: "That file is larger than 4 MB. Split it and import the parts." });
 
   const parsed = parseImport(await file.text());
   if (parsed.error) back({ error: parsed.error });
