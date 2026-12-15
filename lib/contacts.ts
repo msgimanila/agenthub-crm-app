@@ -52,7 +52,7 @@ export type ContactFields = {
   tags: string[];
 };
 
-export type ContactRow = ContactFields & { id: string; created_at: string };
+export type ContactRow = ContactFields & { id: string; created_at: string; lead_score: number | null };
 
 export type Validated = { ok: true; value: ContactFields } | { ok: false; error: string };
 
@@ -287,7 +287,7 @@ export function reviewImport(entries: { item: number; value: ContactFields }[]):
 // ---- Database (always scoped to the owner) ----
 
 const COLUMNS =
-  "id,created_at,name,email,phone,company,job_title,website,street,city,region,postal_code,country,category,notes,tags";
+  "id,created_at,lead_score,name,email,phone,company,job_title,website,street,city,region,postal_code,country,category,notes,tags";
 
 export async function listContacts(
   db: Db,
@@ -517,4 +517,41 @@ export async function listContactsPage(
   if (error) throw error;
 
   return { rows: data as ContactRow[], total, pageSize, ...window };
+}
+
+// ---- Contact details (view and edit) ----
+
+import type { DetailFields } from "./contact-details.ts";
+
+export type ContactRecord = ContactRow & DetailFields & { updated_at: string | null };
+
+const DETAIL_COLUMNS = `${COLUMNS},updated_at,first_name,lead_score,source,summary,whatsapp,telegram,social,purchases`;
+
+export async function getContact(db: Db, owner: string, id: string): Promise<ContactRecord | null> {
+  const { data, error } = await db
+    .from("contacts")
+    .select(DETAIL_COLUMNS)
+    .eq("owner_id", owner.trim())
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as ContactRecord | null) ?? null;
+}
+
+/** Saves every field of one contact. Returns false if the contact is not the owner's. */
+export async function updateContact(
+  db: Db,
+  owner: string,
+  id: string,
+  fields: ContactFields & DetailFields,
+): Promise<boolean> {
+  const { data, error } = await db
+    .from("contacts")
+    .update({ ...fields, updated_at: new Date().toISOString() })
+    .eq("owner_id", owner.trim())
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null;
 }

@@ -117,3 +117,32 @@ test("pageWindow gives the rows for a page and moves a page past the end to the 
   assert.equal(pageWindow(60, Number.NaN, 25).page, 1);
   assert.equal(pageWindow(60, -4, 25).page, 1);
 });
+
+test("parsePurchases reads date, item and amount, and reports bad lines", async () => {
+  const { parsePurchases } = await import("../lib/contact-details.ts");
+  const ok = parsePurchases("2026-01-15 | Premium plan | 1,500\nStarter kit | 250\nSample");
+  assert.ok(ok.ok);
+  if (!ok.ok) return;
+  assert.deepEqual(ok.value, [
+    { date: "2026-01-15", item: "Premium plan", amount: 1500 },
+    { date: null, item: "Starter kit", amount: 250 },
+    { date: null, item: "Sample", amount: null },
+  ]);
+  assert.equal(parsePurchases("15/01/2026 | Plan | 10").ok, false);
+  assert.equal(parsePurchases("2026-01-15 | Plan | ten").ok, false);
+  assert.equal(parsePurchases("2026-01-15 | | 10").ok, false);
+});
+
+test("parseDetails checks the lead score and keeps social accounts", async () => {
+  const { parseDetails } = await import("../lib/contact-details.ts");
+  const r = parseDetails({ lead_score: "72", first_name: " Ana ", social_linkedin: "https://linkedin.com/in/ana", telegram: "" });
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.equal(r.value.lead_score, 72);
+  assert.equal(r.value.first_name, "Ana");
+  assert.equal(r.value.telegram, null);
+  assert.deepEqual(r.value.social, { linkedin: "https://linkedin.com/in/ana" });
+  assert.equal(parseDetails({ lead_score: "101" }).ok, false);
+  assert.equal(parseDetails({ lead_score: "7.5" }).ok, false);
+  assert.equal(parseDetails({ lead_score: "" }).ok, true);
+});

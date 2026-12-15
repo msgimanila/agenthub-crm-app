@@ -324,34 +324,35 @@ function ContactItem({ contact: c }: { contact: ContactRow }) {
   const address = [c.street, c.city, c.region, c.postal_code, c.country].filter(Boolean).join(", ");
   const work = [c.job_title, c.company].filter(Boolean).join(" at ");
   return (
-    <li className="flex items-start gap-4 py-4">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-sm font-medium text-zinc-300">
-        {c.name.charAt(0).toUpperCase()}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{c.name}</p>
-        {work && (
-          <p className="flex items-center gap-1 text-sm text-zinc-400">
-            <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {work}
-          </p>
-        )}
-        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500">
-          {c.email && <span className="flex items-center gap-1"><Mail className="h-3.5 w-3.5" aria-hidden="true" />{c.email}</span>}
-          {c.phone && <span className="flex items-center gap-1"><Phone className="h-3.5 w-3.5" aria-hidden="true" />{c.phone}</span>}
-          {c.website && <span className="flex items-center gap-1"><Globe className="h-3.5 w-3.5" aria-hidden="true" />{c.website.replace(/^https?:\/\//, "")}</span>}
-          {address && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{address}</span>}
+    <li className="group flex items-start gap-3 py-4">
+      <Link href={`/contacts/${c.id}`} className="flex min-w-0 flex-1 items-start gap-4 rounded-lg p-1 transition hover:bg-zinc-800/40">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-sm font-medium text-zinc-300">
+          {c.name.charAt(0).toUpperCase()}
         </div>
-        {(c.category || c.tags.length > 0) && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {c.category && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300">{c.category}</span>}
-            {c.tags.map((t) => (
-              <span key={t} className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-300">{t}</span>
-            ))}
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium group-hover:text-indigo-300">{c.name}</p>
+          {work && (
+            <p className="flex items-center gap-1 text-sm text-zinc-400">
+              <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {work}
+            </p>
+          )}
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500">
+            {c.email && <span className="flex items-center gap-1"><Mail className="h-3.5 w-3.5" aria-hidden="true" />{c.email}</span>}
+            {c.phone && <span className="flex items-center gap-1"><Phone className="h-3.5 w-3.5" aria-hidden="true" />{c.phone}</span>}
+            {address && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{address}</span>}
           </div>
-        )}
-        {c.notes && <p className="mt-2 line-clamp-2 text-sm text-zinc-400">{c.notes}</p>}
-      </div>
+          {(c.category || c.tags.length > 0 || c.lead_score !== null) && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {c.lead_score !== null && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300">Score {c.lead_score}</span>}
+              {c.category && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300">{c.category}</span>}
+              {c.tags.map((t) => (
+                <span key={t} className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-300">{t}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      </Link>
       <DeleteContactButton id={c.id} name={c.name} />
     </li>
   );

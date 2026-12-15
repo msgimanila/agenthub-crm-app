@@ -19,3 +19,16 @@ alter table public.contacts
   add column if not exists category text check (category is null or char_length(category) <= 50);
 
 create index if not exists contacts_owner_category_idx on public.contacts (owner_id, category);
+
+-- Contact details: first name, lead score, source, short details, WhatsApp, Telegram, social media,
+-- purchases and last-updated time. Safe to run again.
+alter table public.contacts
+  add column if not exists first_name text check (first_name is null or char_length(first_name) <= 100),
+  add column if not exists lead_score integer check (lead_score is null or lead_score between 0 and 100),
+  add column if not exists source text check (source is null or char_length(source) <= 100),
+  add column if not exists summary text check (summary is null or char_length(summary) <= 300),
+  add column if not exists whatsapp text check (whatsapp is null or char_length(whatsapp) <= 60),
+  add column if not exists telegram text check (telegram is null or char_length(telegram) <= 60),
+  add column if not exists social jsonb not null default '{}'::jsonb,
+  add column if not exists purchases jsonb not null default '[]'::jsonb,
+  add column if not exists updated_at timestamptz not null default now();
