@@ -555,3 +555,17 @@ export async function updateContact(
   if (error) throw error;
   return data !== null;
 }
+
+/** The number of contacts that match, with the same search and filters as the list. */
+export async function countContacts(
+  db: Db,
+  owner: string,
+  opts: { q?: string; tag?: string; category?: string } = {},
+): Promise<number> {
+  const { count, error } = await applyContactFilters(
+    db.from("contacts").select("id", { count: "exact", head: true }).eq("owner_id", owner.trim()),
+    opts,
+  );
+  if (error) throw error;
+  return count ?? 0;
+}

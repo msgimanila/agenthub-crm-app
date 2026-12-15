@@ -9,6 +9,7 @@ import {
   rawFromAgent,
   reviewImport,
   setCategory,
+  countContacts,
   tagContacts,
   validateContact,
   getContact,
@@ -60,23 +61,25 @@ export const crmTools: ToolDef<Db>[] = [
   {
     name: "list_contacts",
     description:
-      "List the newest of your contacts, with their ids. Use when the person asks to see their contacts, how many they have, or one category or group.",
+      "List your contacts, newest first, with their ids. Shows up to 50 at a time: use offset to see the next page. To answer how many contacts there are, use count_contacts instead.",
     parameters: {
       type: "object",
       properties: {
         limit: { type: "number", description: "How many contacts to return, 1 to 50. Default 20." },
+        offset: { type: "number", description: "How many to skip. Use 0 for the first page, 50 for the next, and so on." },
         category: { type: "string", description: "Only contacts in this category, for example customer." },
       },
     },
     run: async (args, ctx) => {
       if (!ctx.owner) return NO_OWNER;
       const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 20)) || 20, 1), 50);
+      const offset = Math.max(Math.floor(Number(args.offset ?? 0)) || 0, 0);
       let query = ctx.db
         .from("contacts")
         .select("id,name,email,phone,category,created_at")
         .eq("owner_id", ctx.owner)
         .order("created_at", { ascending: false })
-        .limit(limit);
+        .range(offset, offset + limit - 1);
       const category = normalizeCategory(clean(args.category, 50));
       if (category) query = query.eq("category", category);
       const { data, error } = await query;
@@ -90,19 +93,25 @@ export const crmTools: ToolDef<Db>[] = [
       "Find your contacts whose name contains the text given, with their ids. Use when the person asks about a particular person or company.",
     parameters: {
       type: "object",
-      properties: { query: { type: "string", description: "Part of a name to look for." } },
+      properties: {
+        query: { type: "string", description: "Part of a name to look for." },
+        limit: { type: "number", description: "How many to return, 1 to 50. Default 20." },
+        offset: { type: "number", description: "How many to skip, for the next page." },
+      },
       required: ["query"],
     },
     run: async (args, ctx) => {
       if (!ctx.owner) return NO_OWNER;
       const query = clean(args.query, 100);
       if (!query) return { message: "Tell me a name or part of a name to search for." };
+      const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 20)) || 20, 1), 50);
+      const offset = Math.max(Math.floor(Number(args.offset ?? 0)) || 0, 0);
       const { data, error } = await ctx.db
         .from("contacts")
         .select("id,name,email,phone,category,created_at")
         .eq("owner_id", ctx.owner)
         .ilike("name", `%${likeSafe(query)}%`)
-        .limit(10);
+        .range(offset, offset + limit - 1);
       if (error) throw error;
       return data;
     },
@@ -380,6 +389,28 @@ export const crmTools: ToolDef<Db>[] = [
 
       const saved = await updateContact(ctx.db, ctx.owner, id, { ...base.value, ...details.value });
       return saved ? { updated: true, contact_id: id } : { message: "The contact could not be saved. Try again." };
+    },
+  },
+  {
+    name: "count_contacts",
+    description:
+      "Count your contacts: all of them, or only those matching a search, category or tag. Use this when the person asks how many contacts they have, " +
+      "so the number is the real total and not a count of the rows you listed.",
+    parameters: {
+      type: "object",
+      properties: {
+        q: { type: "string", description: "Text to search for in name, email, phone, company or city." },
+        category: { type: "string", description: "Only contacts in this category." },
+        tag: { type: "string", description: "Only contacts with this tag." },
+      },
+    },
+    run: async (args, ctx) => {
+      if (!ctx.owner) return NO_OWNER;
+      const q = clean(args.q, 100);
+      const category = clean(args.category, 50);
+      const tag = clean(args.tag, 30);
+      const total = await countContacts(ctx.db, ctx.owner, { q, category, tag });
+      return { total, filtered: Boolean(q || category || tag) };
     },
   },
 ];

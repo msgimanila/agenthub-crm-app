@@ -21,10 +21,13 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
         insert?: Row;
         update?: Row;
         single?: boolean;
+        range?: [number, number];
+        head?: boolean;
       };
       const st: St = { filters: [] };
       const api: any = {
-        select: () => api,
+        select: (_c?: string, o?: { head?: boolean }) => ((st.head = o?.head === true), api),
+        range: (from: number, to: number) => ((st.range = [from, to]), api),
         order: (c: string, o: { ascending: boolean }) => ((st.order = { c, asc: o.ascending }), api),
         limit: (k: number) => ((st.limit = k), api),
         eq: (c: string, v: unknown) => (st.filters.push((r) => r[c] === v), api),
@@ -65,6 +68,8 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
           out = [...out].sort((a, b) => (String(a[c]) > String(b[c]) ? 1 : -1) * (asc ? 1 : -1));
         }
         if (st.limit !== undefined) out = out.slice(0, st.limit);
+        if (st.range) out = out.slice(st.range[0], st.range[1] + 1);
+        if (st.head) return { data: null, count: out.length, error: null };
         if (st.single) return { data: out[0] ?? null, error: null };
         return { data: out, error: null };
       }
@@ -79,7 +84,7 @@ const ctx = (db: Db, owner: string | null = "owner-a") => ({ app: "crm", db, own
 
 test("the four tools exist, and only the adding tools are writes", () => {
   assert.deepEqual(crmTools.map((t) => t.name), [
-    "list_contacts", "find_contact", "add_contact", "import_contacts", "list_categories", "set_category", "tag_contacts", "get_contact", "update_contact",
+    "list_contacts", "find_contact", "add_contact", "import_contacts", "list_categories", "set_category", "tag_contacts", "get_contact", "update_contact", "count_contacts",
   ]);
   assert.equal(tool("add_contact").write, true);
   assert.equal(tool("import_contacts").write, true);
@@ -387,4 +392,23 @@ test("update_contact refuses a bad value and changes nothing", async () => {
   assert.equal(tables.contacts[0].lead_score, 40);
   const none = (await tool("update_contact").run({ contact_id: DETAIL_ID, lead_score: 10 }, ctx(db, null))) as { message: string };
   assert.match(none.message, /not linked to a person/);
+});
+
+test("count_contacts returns the real total, not the number of rows shown", async () => {
+  const many = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}`, owner_id: "owner-a", name: `Lead ${i}`, category: i % 2 ? "lead" : "customer", tags: [] }));
+  const { db } = fakeDb({ contacts: [...many, { id: "x", owner_id: "owner-b", name: "Other", category: null, tags: [] }] });
+  const all = (await tool("count_contacts").run({}, ctx(db))) as { total: number; filtered: boolean };
+  assert.equal(all.total, 120);
+  assert.equal(all.filtered, false);
+  const leads = (await tool("count_contacts").run({ category: "lead" }, ctx(db))) as { total: number };
+  assert.equal(leads.total, 60);
+});
+
+test("list_contacts pages through all contacts with offset", async () => {
+  const many = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}`, owner_id: "owner-a", name: `Lead ${i}`, created_at: `2026-01-${String(i + 1).padStart(3, "0")}`, tags: [] }));
+  const { db } = fakeDb({ contacts: many });
+  const last = (await tool("list_contacts").run({ limit: 50, offset: 100 }, ctx(db))) as unknown[];
+  assert.equal(last.length, 20);
+  const first = (await tool("list_contacts").run({ limit: 50 }, ctx(db))) as unknown[];
+  assert.equal(first.length, 50);
 });
