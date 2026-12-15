@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  agentImportLimit, normalizeCategory, normalizeTags, parseContactIds, parseImport, rawFromAgent, reviewImport, validateContact,
+  agentImportLimit, normalizeCategory, normalizeTags, parseContactIds, parseImport, rawFromAgent, reviewImport, validateContact, pageWindow,
 } from "../lib/contacts.ts";
 
 test("requires a name", () => {
@@ -108,4 +108,12 @@ test("parseContactIds accepts real ids and refuses bad or too many ones", () => 
   assert.ok("error" in parseContactIds([]));
   const many = Array.from({ length: 101 }, (_, i) => `11111111-2222-3333-4444-${String(i).padStart(12, "0")}`);
   assert.ok("error" in parseContactIds(many));
+});
+
+test("pageWindow gives the rows for a page and moves a page past the end to the last one", () => {
+  assert.deepEqual(pageWindow(60, 2, 25), { page: 2, pageCount: 3, offset: 25, from: 26, to: 50 });
+  assert.deepEqual(pageWindow(60, 9, 25), { page: 3, pageCount: 3, offset: 50, from: 51, to: 60 });
+  assert.deepEqual(pageWindow(0, 1, 25), { page: 1, pageCount: 1, offset: 0, from: 0, to: 0 });
+  assert.equal(pageWindow(60, Number.NaN, 25).page, 1);
+  assert.equal(pageWindow(60, -4, 25).page, 1);
 });

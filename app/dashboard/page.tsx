@@ -5,11 +5,13 @@ import {
   Building2,
   CalendarPlus,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   FolderOpen,
   Globe,
-  Landmark,
   KeyRound,
+  Landmark,
   LogOut,
   Mail,
   MapPin,
@@ -24,14 +26,14 @@ import {
 import { currentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dashboardStats } from "@/lib/dashboard";
-import { allTags, listCategories, listContacts, type ContactRow } from "@/lib/contacts";
+import { allTags, listCategories, listContactsPage, type ContactRow } from "@/lib/contacts";
 import { signOut } from "@/app/login/actions";
 import { addContactAction, importContactsAction } from "./actions";
 import { DeleteContactButton } from "@/components/contacts/DeleteContactButton";
 
 export const dynamic = "force-dynamic";
 
-type PageParams = Promise<{ q?: string; tag?: string; category?: string; msg?: string; error?: string }>;
+type PageParams = Promise<{ q?: string; tag?: string; category?: string; page?: string; msg?: string; error?: string }>;
 
 const inputClass =
   "w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500";
@@ -41,24 +43,26 @@ const btnPrimary =
   "inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500";
 const btnSecondary =
   "inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-200 transition hover:bg-zinc-700";
+const btnDisabled =
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-800 px-4 py-2 text-sm font-medium text-zinc-600";
 
 export default async function DashboardPage({ searchParams }: { searchParams: PageParams }) {
   const user = await currentUser();
   if (!user) redirect("/login");
 
-  const { q = "", tag = "", category = "", msg, error } = await searchParams;
+  const { q = "", tag = "", category = "", page = "", msg, error } = await searchParams;
   const db = getDb();
-  const [stats, contacts, tags, categories] = await Promise.all([
+  const [stats, list, tags, categories] = await Promise.all([
     dashboardStats(db, user.id),
-    listContacts(db, user.id, { q, tag, category }),
+    listContactsPage(db, user.id, { q, tag, category, page: Number(page) || 1 }),
     allTags(db, user.id),
     listCategories(db, user.id),
   ]);
   const filtered = Boolean(q || tag || category);
 
-  // Builds a dashboard link that keeps the other filters, with one of them changed.
-  const linkWith = (next: { q?: string; tag?: string; category?: string }) => {
-    const state = { q, tag, category, ...next };
+  // Builds a dashboard link that keeps the other filters. Changing a filter goes back to the first page.
+  const linkWith = (next: { q?: string; tag?: string; category?: string; page?: string }) => {
+    const state = { q, tag, category, page: "", ...next };
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(state)) if (value) params.set(key, value);
     const qs = params.toString();
@@ -166,7 +170,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">
             {filtered ? "Matching contacts" : "All contacts"}
-            <span className="ml-2 text-sm font-normal text-zinc-500">{contacts.length} shown</span>
+            <span className="ml-2 text-sm font-normal text-zinc-500">{list.total} in total</span>
           </h2>
           <a href="/api/contacts/export" className={btnSecondary}>
             <Download className="h-4 w-4" aria-hidden="true" />
@@ -174,7 +178,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
           </a>
         </div>
 
-        {contacts.length === 0 ? (
+        {list.rows.length === 0 ? (
           <div className="flex flex-col items-center py-10 text-center text-zinc-400">
             <Users className="mb-3 h-10 w-10 text-zinc-600" aria-hidden="true" />
             {filtered ? (
@@ -187,11 +191,48 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
             )}
           </div>
         ) : (
-          <ul className="mt-4 divide-y divide-zinc-800">
-            {contacts.map((c) => (
-              <ContactItem key={c.id} contact={c} />
-            ))}
-          </ul>
+          <>
+            <p className="mt-4 text-xs text-zinc-500">
+              Showing {list.from}–{list.to} of {list.total}
+            </p>
+            <ul className="mt-2 divide-y divide-zinc-800">
+              {list.rows.map((c) => (
+                <ContactItem key={c.id} contact={c} />
+              ))}
+            </ul>
+          </>
+        )}
+
+        {list.pageCount > 1 && (
+          <nav aria-label="Contact pages" className="mt-4 flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
+            <span className="text-sm text-zinc-500">
+              Page {list.page} of {list.pageCount}
+            </span>
+            <div className="flex gap-2">
+              {list.page > 1 ? (
+                <Link href={linkWith({ page: String(list.page - 1) })} className={btnSecondary} rel="prev">
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Previous
+                </Link>
+              ) : (
+                <span aria-disabled="true" className={btnDisabled}>
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Previous
+                </span>
+              )}
+              {list.page < list.pageCount ? (
+                <Link href={linkWith({ page: String(list.page + 1) })} className={btnSecondary} rel="next">
+                  Next
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span aria-disabled="true" className={btnDisabled}>
+                  Next
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              )}
+            </div>
+          </nav>
         )}
       </section>
 
@@ -336,14 +377,7 @@ function Field({
   return (
     <label className={span === 2 ? "sm:col-span-2" : undefined}>
       <span className={labelTextClass}>{label}</span>
-      <input
-        name={name}
-        type={type}
-        required={required}
-        placeholder={placeholder}
-        list={list}
-        className={inputClass}
-      />
+      <input name={name} type={type} required={required} placeholder={placeholder} list={list} className={inputClass} />
     </label>
   );
 }

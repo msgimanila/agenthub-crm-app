@@ -451,3 +451,70 @@ export async function exportContacts(db: Db, owner: string): Promise<ContactRow[
   if (error) throw error;
   return data as ContactRow[];
 }
+
+// ---- Pagination ----
+
+export const PAGE_SIZE = 25;
+
+/** Works out which rows a page shows. A page past the end is moved to the last page. */
+export function pageWindow(total: number, requested: number, pageSize: number) {
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const n = Number.isFinite(requested) ? Math.floor(requested) : 1;
+  const page = Math.min(Math.max(n, 1), pageCount);
+  const offset = (page - 1) * pageSize;
+  return {
+    page,
+    pageCount,
+    offset,
+    from: total === 0 ? 0 : offset + 1,
+    to: Math.min(offset + pageSize, total),
+  };
+}
+
+function applyContactFilters(query: any, opts: { q?: string; tag?: string; category?: string }) {
+  let q = query;
+  const term = (opts.q ?? "").replace(/[,()*%\\_"]/g, " ").trim().slice(0, 100);
+  if (term) {
+    q = q.or(
+      `name.ilike.*${term}*,email.ilike.*${term}*,phone.ilike.*${term}*,company.ilike.*${term}*,city.ilike.*${term}*`,
+    );
+  }
+  const tag = normalizeTags(opts.tag ?? "")[0];
+  if (tag) q = q.contains("tags", [tag]);
+  const category = normalizeCategory(opts.category);
+  if (category) q = q.eq("category", category);
+  return q;
+}
+
+/** One page of the owner's contacts, with the total so the page can show Previous and Next. */
+export async function listContactsPage(
+  db: Db,
+  owner: string,
+  opts: { q?: string; tag?: string; category?: string; page?: number; pageSize?: number } = {},
+) {
+  const pageSize = Math.min(Math.max(opts.pageSize ?? PAGE_SIZE, 1), 100);
+
+  const countQuery = applyContactFilters(
+    db.from("contacts").select("id", { count: "exact", head: true }).eq("owner_id", owner.trim()),
+    opts,
+  );
+  const { count, error: countError } = await countQuery;
+  if (countError) throw countError;
+  const total = count ?? 0;
+
+  const window = pageWindow(total, opts.page ?? 1, pageSize);
+  const rowsQuery = applyContactFilters(
+    db
+      .from("contacts")
+      .select(COLUMNS)
+      .eq("owner_id", owner.trim())
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(window.offset, window.offset + pageSize - 1),
+    opts,
+  );
+  const { data, error } = await rowsQuery;
+  if (error) throw error;
+
+  return { rows: data as ContactRow[], total, pageSize, ...window };
+}
