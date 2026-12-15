@@ -30,6 +30,7 @@ import { allTags, listCategories, listContactsPage, type ContactRow } from "@/li
 import { signOut } from "@/app/login/actions";
 import { addContactAction, importContactsAction } from "./actions";
 import { DeleteContactButton } from "@/components/contacts/DeleteContactButton";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -81,10 +82,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
           <p className="mt-1 text-sm text-zinc-400">Signed in as {user.email}</p>
         </div>
         <form action={signOut}>
-          <button type="submit" className={btnSecondary}>
+          <SubmitButton className={btnSecondary}>
             <LogOut className="h-4 w-4" aria-hidden="true" />
             Sign out
-          </button>
+          </SubmitButton>
         </form>
       </header>
 
@@ -112,7 +113,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
           </div>
           {category && <input type="hidden" name="category" value={category} />}
           {tag && <input type="hidden" name="tag" value={tag} />}
-          <button type="submit" className={btnPrimary}>Search</button>
+          <SubmitButton className={btnPrimary}>Search</SubmitButton>
         </form>
 
         {categories.length > 0 && (
@@ -266,10 +267,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
             ))}
           </datalist>
           <div className="sm:col-span-2">
-            <button type="submit" className={btnPrimary}>
+            <SubmitButton className={btnPrimary}>
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               Save contact
-            </button>
+            </SubmitButton>
           </div>
         </form>
       </details>
@@ -294,10 +295,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
             notes, tags. Separate several tags with a semicolon, for example <span className="text-zinc-200">vip; client</span>.
             Up to 2,000 contacts per file. Exported files import directly.
           </p>
-          <button type="submit" className={btnPrimary}>
+          <SubmitButton className={btnPrimary}>
             <Upload className="h-4 w-4" aria-hidden="true" />
             Import
-          </button>
+          </SubmitButton>
         </form>
       </details>
 

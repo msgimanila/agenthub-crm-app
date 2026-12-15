@@ -1,4 +1,5 @@
 import { updateContactAction } from "./actions";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { purchaseToLine } from "@/lib/contact-details";
 import type { ContactRecord } from "@/lib/contacts";
 
@@ -63,12 +64,7 @@ export function EditContactForm({ contact: c }: { contact: ContactRecord }) {
       </FormSection>
 
       <div>
-        <button
-          type="submit"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-500"
-        >
-          Save changes
-        </button>
+        <SubmitButton className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-500" pendingText="Saving…">Save changes</SubmitButton>
       </div>
     </form>
   );

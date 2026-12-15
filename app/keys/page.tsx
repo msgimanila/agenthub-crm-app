@@ -9,6 +9,7 @@ import { CreateKeyForm } from "@/components/keys/CreateKeyForm";
 import { CopyButton } from "@/components/keys/CopyButton";
 import { RevokeKeyButton } from "@/components/keys/RevokeKeyButton";
 import { signOut } from "@/app/login/actions";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -54,10 +55,10 @@ export default async function KeysPage() {
             Dashboard
           </Link>
           <form action={signOut}>
-            <button type="submit" className={btnSecondary}>
+            <SubmitButton className={btnSecondary}>
               <LogOut className="h-4 w-4" aria-hidden="true" />
               Sign out
-            </button>
+            </SubmitButton>
           </form>
         </div>
       </header>
