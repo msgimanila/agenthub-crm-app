@@ -79,13 +79,15 @@ const ctx = (db: Db, owner: string | null = "owner-a") => ({ app: "crm", db, own
 
 test("the four tools exist, and only the adding tools are writes", () => {
   assert.deepEqual(crmTools.map((t) => t.name), [
-    "list_contacts", "find_contact", "add_contact", "import_contacts", "list_categories", "set_category", "tag_contacts",
+    "list_contacts", "find_contact", "add_contact", "import_contacts", "list_categories", "set_category", "tag_contacts", "get_contact", "update_contact",
   ]);
   assert.equal(tool("add_contact").write, true);
   assert.equal(tool("import_contacts").write, true);
   assert.equal(tool("set_category").write, true);
   assert.equal(tool("tag_contacts").write, true);
   assert.notEqual(tool("list_categories").write, true);
+  assert.equal(tool("update_contact").write, true);
+  assert.notEqual(tool("get_contact").write, true);
   assert.notEqual(tool("list_contacts").write, true);
   assert.notEqual(tool("find_contact").write, true);
 });
@@ -334,4 +336,55 @@ test("category and tag tools refuse with no owner and change nothing", async () 
   const r = (await tool("set_category").run({ contact_ids: [CAT_A], category: "x" }, ctx(db, null))) as { message: string };
   assert.match(r.message, /not linked to a person/);
   assert.equal(tables.contacts[0].category, null);
+});
+
+const DETAIL_ID = "33333333-3333-4333-8333-333333333333";
+const detailRow = () => ({
+  id: DETAIL_ID, owner_id: "owner-a", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+  name: "Ana Lee", first_name: "Ana", email: "ana@example.com", phone: null, whatsapp: null, telegram: null,
+  website: null, company: "Acme", job_title: null, street: null, city: "Makati", region: null, postal_code: null,
+  country: null, category: "lead", notes: null, tags: ["vip"], lead_score: 40, source: "expo", summary: null,
+  social: {}, purchases: [],
+});
+
+test("get_contact returns every detail for the owner, and nothing for another owner", async () => {
+  const { db } = fakeDb({ contacts: [detailRow()] });
+  const r = (await tool("get_contact").run({ contact_id: DETAIL_ID }, ctx(db))) as { contact: { lead_score: number; city: string } };
+  assert.equal(r.contact.lead_score, 40);
+  assert.equal(r.contact.city, "Makati");
+  const other = (await tool("get_contact").run({ contact_id: DETAIL_ID }, ctx(db, "owner-b"))) as { message: string };
+  assert.match(other.message, /No contact with that id/);
+});
+
+test("update_contact changes only the fields given and keeps the rest", async () => {
+  const { db, tables } = fakeDb({ contacts: [detailRow()] });
+  const r = (await tool("update_contact").run(
+    {
+      contact_id: DETAIL_ID,
+      lead_score: 80,
+      source: "",
+      tags: ["client", "VIP"],
+      social: { linkedin: "https://linkedin.com/in/ana" },
+      purchases: [{ date: "2026-01-15", item: "Premium plan", amount: 1500 }],
+    },
+    ctx(db),
+  )) as { updated: boolean };
+  assert.equal(r.updated, true);
+  const row = tables.contacts[0];
+  assert.equal(row.lead_score, 80);
+  assert.equal(row.source, null);
+  assert.equal(row.name, "Ana Lee");
+  assert.equal(row.city, "Makati");
+  assert.deepEqual(row.tags, ["client", "vip"]);
+  assert.deepEqual(row.social, { linkedin: "https://linkedin.com/in/ana" });
+  assert.deepEqual(row.purchases, [{ date: "2026-01-15", item: "Premium plan", amount: 1500 }]);
+});
+
+test("update_contact refuses a bad value and changes nothing", async () => {
+  const { db, tables } = fakeDb({ contacts: [detailRow()] });
+  const r = (await tool("update_contact").run({ contact_id: DETAIL_ID, lead_score: 150 }, ctx(db))) as { message: string };
+  assert.match(r.message, /Lead score must be a whole number/);
+  assert.equal(tables.contacts[0].lead_score, 40);
+  const none = (await tool("update_contact").run({ contact_id: DETAIL_ID, lead_score: 10 }, ctx(db, null))) as { message: string };
+  assert.match(none.message, /not linked to a person/);
 });

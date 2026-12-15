@@ -11,8 +11,12 @@ import {
   setCategory,
   tagContacts,
   validateContact,
+  getContact,
+  updateContact,
   type ContactFields,
+  type ContactRecord,
 } from "./lib/contacts.ts";
+import { parseDetails, purchaseToLine, SOCIAL_KEYS, type RawInput } from "./lib/contact-details.ts";
 
 // The CRM's tools for Agent Hub. Each person sees only their own contacts: every read filters on
 // ctx.owner, and every change stores or checks it. Without an owner (a shared key), the tools refuse and touch nothing.
@@ -28,6 +32,29 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NO_OWNER = {
   message: "This connection is not linked to a person, so there are no contacts to use. Ask for a key for your account.",
 };
+
+const CONTACT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TEXT_FIELDS = [
+  "name", "first_name", "email", "phone", "whatsapp", "telegram", "website", "company", "job_title",
+  "street", "city", "region", "postal_code", "country", "source", "summary", "notes", "category",
+] as const;
+
+const scalarText = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+const listText = (v: unknown) => (Array.isArray(v) ? v.map(scalarText).join(";") : scalarText(v));
+
+/** Turns a saved contact back into the text form that the validators read, so an update only changes what was given. */
+function recordToRaw(c: ContactRecord): RawInput {
+  const raw: RawInput = {
+    email: c.email ?? "",
+    website: c.website ?? "",
+    tags: c.tags.join(";"),
+    lead_score: c.lead_score === null ? "" : String(c.lead_score),
+    purchases: c.purchases.map(purchaseToLine).join("\n"),
+  };
+  for (const key of TEXT_FIELDS) raw[key] = (c[key as keyof ContactRecord] as string | null) ?? "";
+  for (const key of SOCIAL_KEYS) raw[`social_${key}`] = c.social[key] ?? "";
+  return raw;
+}
 
 export const crmTools: ToolDef<Db>[] = [
   {
@@ -243,6 +270,116 @@ export const crmTools: ToolDef<Db>[] = [
         not_found: result.notFound,
         over_tag_limit: result.overTagLimit,
       };
+    },
+  },
+
+  {
+    name: "get_contact",
+    description:
+      "Get everything saved for one of your contacts: names, email, phone, WhatsApp, Telegram, website, address, lead score, source, " +
+      "short details, notes, social media accounts, purchases, tags, and the dates it was added and last changed. " +
+      "Use the id from find_contact or list_contacts.",
+    parameters: {
+      type: "object",
+      properties: { contact_id: { type: "string", description: "The contact id." } },
+      required: ["contact_id"],
+    },
+    run: async (args, ctx) => {
+      if (!ctx.owner) return NO_OWNER;
+      const id = typeof args.contact_id === "string" ? args.contact_id.trim() : "";
+      if (!CONTACT_ID_RE.test(id)) return { message: "Give the contact id from find_contact or list_contacts." };
+      const contact = await getContact(ctx.db, ctx.owner, id);
+      if (!contact) return { message: "No contact with that id was found in your list." };
+      return { contact };
+    },
+  },
+  {
+    name: "update_contact",
+    description:
+      "Change details of one of your contacts. Pass the contact_id and only the fields to change. A field given as an empty string is cleared. " +
+      "Tags, social accounts and purchases that are given replace the old ones. Use when the person asks to edit, fill in or correct a contact. " +
+      "Agent Hub asks the person to confirm before the change is saved.",
+    parameters: {
+      type: "object",
+      properties: {
+        contact_id: { type: "string", description: "The contact id, from find_contact or list_contacts." },
+        name: { type: "string", description: "Full name." },
+        first_name: { type: "string", description: "First name." },
+        email: { type: "string", description: "Email address." },
+        phone: { type: "string", description: "Phone number." },
+        whatsapp: { type: "string", description: "WhatsApp number or link." },
+        telegram: { type: "string", description: "Telegram username, for example @name." },
+        website: { type: "string", description: "Website address." },
+        company: { type: "string", description: "Company." },
+        job_title: { type: "string", description: "Job title." },
+        street: { type: "string", description: "Street address." },
+        city: { type: "string", description: "City." },
+        region: { type: "string", description: "Region or state." },
+        postal_code: { type: "string", description: "Postal code." },
+        country: { type: "string", description: "Country." },
+        source: { type: "string", description: "Where the lead came from, for example a trade fair." },
+        summary: { type: "string", description: "Short details, up to 300 characters." },
+        notes: { type: "string", description: "Notes." },
+        category: { type: "string", description: "One group, for example customer or lead." },
+        lead_score: { type: "number", description: "A whole number from 0 to 100." },
+        tags: { type: "array", items: { type: "string" }, description: "The full list of tags." },
+        social: {
+          type: "object",
+          description: "Social media accounts to set. Give only the ones to change; an empty string clears one.",
+          properties: {
+            linkedin: { type: "string" }, facebook: { type: "string" }, instagram: { type: "string" },
+            x: { type: "string" }, tiktok: { type: "string" },
+          },
+        },
+        purchases: {
+          type: "array",
+          description: "The full list of purchases. Replaces the old list.",
+          items: {
+            type: "object",
+            properties: {
+              date: { type: "string", description: "Date as YYYY-MM-DD, optional." },
+              item: { type: "string", description: "What was bought." },
+              amount: { type: "number", description: "Amount, optional." },
+            },
+            required: ["item"],
+          },
+        },
+      },
+      required: ["contact_id"],
+    },
+    write: true,
+    run: async (args, ctx) => {
+      if (!ctx.owner) return NO_OWNER;
+      const id = typeof args.contact_id === "string" ? args.contact_id.trim() : "";
+      if (!CONTACT_ID_RE.test(id)) return { message: "Give the contact id from find_contact or list_contacts." };
+      const existing = await getContact(ctx.db, ctx.owner, id);
+      if (!existing) return { message: "No contact with that id was found in your list." };
+
+      const raw = recordToRaw(existing);
+      for (const key of TEXT_FIELDS) if (args[key] !== undefined) raw[key] = scalarText(args[key]);
+      if (args.lead_score !== undefined) raw.lead_score = args.lead_score === null ? "" : scalarText(args.lead_score);
+      if (args.tags !== undefined) raw.tags = listText(args.tags);
+      if (args.social !== undefined && typeof args.social === "object" && args.social !== null) {
+        const social = args.social as Record<string, unknown>;
+        for (const key of SOCIAL_KEYS) if (social[key] !== undefined) raw[`social_${key}`] = scalarText(social[key]);
+      }
+      if (args.purchases !== undefined) {
+        if (!Array.isArray(args.purchases)) return { message: "Purchases must be a list of { date, item, amount } objects." };
+        raw.purchases = args.purchases
+          .map((p) => {
+            const o = typeof p === "object" && p !== null ? (p as Record<string, unknown>) : {};
+            return `${scalarText(o.date)} | ${scalarText(o.item)} | ${scalarText(o.amount)}`;
+          })
+          .join("\n");
+      }
+
+      const base = validateContact(raw);
+      if (!base.ok) return { message: base.error };
+      const details = parseDetails(raw);
+      if (!details.ok) return { message: details.error };
+
+      const saved = await updateContact(ctx.db, ctx.owner, id, { ...base.value, ...details.value });
+      return saved ? { updated: true, contact_id: id } : { message: "The contact could not be saved. Try again." };
     },
   },
 ];
